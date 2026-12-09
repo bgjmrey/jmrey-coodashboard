@@ -449,7 +449,7 @@ async function graphList(path, token, onProgress){
 function buildModel(org, skus, subs, users, subsOk){
   var subsBySku = {};
   (subs||[]).forEach(function(s){ (subsBySku[s.skuId] = subsBySku[s.skuId] || []).push(s); });
-  var FREE_RE = /FREE|VIRAL|EXPLORATORY|TRIAL|DEVELOPERPACK/i;
+  var FREE_RE = /FREE|VIRAL|EXPLORATORY|TRIAL|DEVELOPERPACK|POWER_BI_STANDARD|RMSBASIC|RIGHTSMANAGEMENT_ADHOC|MICROSOFT_BUSINESS_CENTER|WINDOWS_STORE|STREAM$/i;
 
   var products = (skus||[]).map(function(s){
     var p = s.prepaidUnits || {};
@@ -457,8 +457,10 @@ function buildModel(org, skus, subs, users, subsOk){
       return String(a.nextLifecycleDateTime||'9999').localeCompare(String(b.nextLifecycleDateTime||'9999'));
     });
     var enabled = p.enabled||0, consumed = s.consumedUnits||0;
-    var paid = subsOk ? list.some(function(x){ return !x.isTrial; })
-                      : (enabled>0 && enabled<10000 && !FREE_RE.test(s.skuPartNumber||''));
+    /* De pago = no es un SKU gratuito conocido, tiene unidades reales (los gratuitos suelen
+       venir con 10000 o más) y, si se pudieron leer las suscripciones, alguna no es de prueba. */
+    var paid = enabled>0 && enabled<10000 && !FREE_RE.test(s.skuPartNumber||'') &&
+               (!subsOk || list.length===0 || list.some(function(x){ return !x.isTrial; }));
     return {
       skuId:s.skuId, part:s.skuPartNumber, name:skuName(s.skuPartNumber), appliesTo:s.appliesTo, status:s.capabilityStatus,
       enabled:enabled, warning:p.warning||0, suspended:p.suspended||0, lockedOut:p.lockedOut||0,
