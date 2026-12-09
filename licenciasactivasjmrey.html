@@ -256,7 +256,7 @@ footer{background:var(--bg-dark);color:var(--fg-on-dark-2);padding:24px 48px;mar
           <label class="chk"><input type="checkbox" id="f-prod-empty" checked> Ocultar productos sin unidades</label>
           <label class="chk"><input type="checkbox" id="f-prod-paid"> Solo productos de pago</label>
           <label class="chk"><input type="checkbox" id="f-prod-active"> Solo activas</label>
-          <button class="btn-outline spacer" id="btn-csv-prod" type="button">Exportar CSV</button>
+          <button class="btn-outline spacer" id="btn-csv-prod" type="button">Exportar a Excel</button>
         </div>
         <div class="tbl-wrap"><table class="dt" id="tbl-prod">
           <thead><tr>
@@ -270,7 +270,7 @@ footer{background:var(--bg-dark);color:var(--fg-on-dark-2);padding:24px 48px;mar
         <div class="toolbar">
           <input type="search" id="f-user" placeholder="Buscar usuario, correo o licencia…">
           <label class="chk"><input type="checkbox" id="f-user-nolic"> Incluir usuarios sin licencia</label>
-          <button class="btn-outline spacer" id="btn-csv-users" type="button">Exportar CSV</button>
+          <button class="btn-outline spacer" id="btn-csv-users" type="button">Exportar a Excel</button>
         </div>
         <div class="tbl-wrap"><table class="dt" id="tbl-users">
           <thead><tr><th>Usuario</th><th>Cuenta</th><th>Departamento / Puesto</th><th>Licencias</th></tr></thead><tbody></tbody>
@@ -605,33 +605,120 @@ function renderAll(){
   renderKpis(m); renderProducts(); renderUsers();
 }
 
-/* ── CSV (separador «;» y BOM para que Excel en español lo abra bien) ── */
-function csvCell(v){ v = String(v==null?'':v); return /[";\r\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }
-function downloadCsv(name, rows){
-  var text = '﻿' + rows.map(function(r){ return r.map(csvCell).join(';'); }).join('\r\n');
+/* ── Excel (.xlsx) sin librerías: ZIP sin comprimir + XML mínimo, estilo JMREY ── */
+var CRC_T = (function(){ var t=[], c, n, k; for(n=0;n<256;n++){ c=n; for(k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(b){ var c=0xFFFFFFFF; for(var i=0;i<b.length;i++) c = CRC_T[(c^b[i])&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function zipStore(files){
+  var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+  function u16(n){ return [n&255,(n>>8)&255]; }
+  function u32(n){ return [n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255]; }
+  files.forEach(function(f){
+    var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    var head = [0x50,0x4B,3,4].concat(u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0));
+    parts.push(new Uint8Array(head), name, data);
+    central.push(new Uint8Array([0x50,0x4B,1,2].concat(u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(offset))), name);
+    offset += head.length + name.length + data.length;
+  });
+  var csize = 0; central.forEach(function(c){ csize += c.length; });
+  var end = new Uint8Array([0x50,0x4B,5,6].concat(u16(0),u16(0),u16(files.length),u16(files.length),u32(csize),u32(offset),u16(0)));
+  return new Blob(parts.concat(central, [end]), { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function xmlEsc(v){ return String(v==null?'':v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function colName(i){ var s=''; i++; while(i>0){ var m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; }
+/* Estilos (cellXfs): 0 base · 1 título · 2 subtítulo · 3 cabecera · 4/5 texto fila clara/alterna · 6/7 número fila clara/alterna · 8 texto de aviso (rojo) */
+var XLSX_STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+  '<fonts count="6"><font><sz val="10"/><color rgb="FF14171C"/><name val="Calibri"/></font>'+
+  '<font><b/><sz val="18"/><color rgb="FF0E1F3D"/><name val="Georgia"/></font>'+
+  '<font><sz val="10"/><color rgb="FF7A7669"/><name val="Calibri"/></font>'+
+  '<font><b/><sz val="10"/><color rgb="FFF4ECE0"/><name val="Calibri"/></font>'+
+  '<font><sz val="10"/><color rgb="FF14171C"/><name val="Calibri"/></font>'+
+  '<font><sz val="10"/><color rgb="FFA33B2E"/><name val="Calibri"/></font></fonts>'+
+  '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+
+  '<fill><patternFill patternType="solid"><fgColor rgb="FF0E1F3D"/><bgColor indexed="64"/></patternFill></fill>'+
+  '<fill><patternFill patternType="solid"><fgColor rgb="FFFAF7F2"/><bgColor indexed="64"/></patternFill></fill></fills>'+
+  '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>'+
+  '<border><left/><right/><top/><bottom style="thin"><color rgb="FFE2D9C6"/></bottom><diagonal/></border>'+
+  '<border><left/><right/><top/><bottom style="medium"><color rgb="FFB6884A"/></bottom><diagonal/></border></borders>'+
+  '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+  '<cellXfs count="9">'+
+  '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
+  '<xf numFmtId="0" fontId="1" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1"><alignment vertical="center"/></xf>'+
+  '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+
+  '<xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'+
+  '<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'+
+  '<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'+
+  '<xf numFmtId="3" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>'+
+  '<xf numFmtId="3" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>'+
+  '<xf numFmtId="0" fontId="5" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'+
+  '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+/* sheet = { name, title, subtitle, headers:[...], numCols:[idx...], rows:[[...]] } */
+function sheetXml(sh){
+  var ncol = sh.headers.length, HR = 4, widths = sh.headers.map(function(h){ return String(h).length+4; });
+  sh.rows.forEach(function(r){ r.forEach(function(v,i){ var len = String(v==null?'':v).split('\n').reduce(function(m,x){ return Math.max(m,x.length); },0); if(len+2>widths[i]) widths[i] = len+2; }); });
+  var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="'+HR+'" topLeftCell="A'+(HR+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
+    '<sheetFormatPr defaultRowHeight="15"/><cols>'+widths.map(function(w,i){ return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.max(10,Math.min(60,w))+'" customWidth="1"/>'; }).join('')+'</cols><sheetData>';
+  function str(ref, v, st){ return '<c r="'+ref+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(v)+'</t></is></c>'; }
+  x += '<row r="1" ht="34" customHeight="1">'+str('A1', sh.title, 1)+sh.headers.slice(1).map(function(_,i){ return '<c r="'+colName(i+1)+'1" s="1"/>'; }).join('')+'</row>';
+  x += '<row r="2">'+str('A2', sh.subtitle, 2)+'</row>';
+  x += '<row r="'+HR+'" ht="24" customHeight="1">'+sh.headers.map(function(h,i){ return str(colName(i)+HR, h, 3); }).join('')+'</row>';
+  sh.rows.forEach(function(r,ri){
+    var rn = HR+1+ri, alt = ri%2===1;
+    x += '<row r="'+rn+'">'+r.map(function(v,ci){
+      var ref = colName(ci)+rn;
+      if(sh.numCols.indexOf(ci)>=0 && v!=='' && v!=null && !isNaN(v)) return '<c r="'+ref+'" s="'+(alt?7:6)+'"><v>'+Number(v)+'</v></c>';
+      var neg = sh.negCols && sh.negCols.indexOf(ci)>=0 && /bloquead|error|aviso|suspend/i.test(String(v));
+      return str(ref, v, neg?8:(alt?5:4));
+    }).join('')+'</row>';
+  });
+  x += '</sheetData>';
+  if(sh.rows.length) x += '<autoFilter ref="A'+HR+':'+colName(ncol-1)+(HR+sh.rows.length)+'"/>';
+  x += '<mergeCells count="1"><mergeCell ref="A1:'+colName(ncol-1)+'1"/></mergeCells><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToHeight="0"/></worksheet>';
+  return x;
+}
+function downloadXlsx(fileName, sheets){
+  var files = [
+    { name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
+      sheets.map(function(_,i){ return '<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('')+'</Types>' },
+    { name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name:'xl/workbook.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+
+      sheets.map(function(sh,i){ return '<sheet name="'+xmlEsc(sh.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>'; }).join('')+'</sheets></workbook>' },
+    { name:'xl/_rels/workbook.xml.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      sheets.map(function(_,i){ return '<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>'; }).join('')+
+      '<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name:'xl/styles.xml', data:XLSX_STYLES }
+  ];
+  sheets.forEach(function(sh,i){ files.push({ name:'xl/worksheets/sheet'+(i+1)+'.xml', data:sheetXml(sh) }); });
   var a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type:'text/csv;charset=utf-8' }));
-  a.download = name; document.body.appendChild(a); a.click();
+  a.href = URL.createObjectURL(zipStore(files));
+  a.download = fileName; document.body.appendChild(a); a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 function stamp(){ var d = new Date(); return d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2); }
 function baseName(){ return 'licencias_m365_' + ((CLIENTE||'tenant').replace(/[^A-Za-z0-9]+/g,'_')) + '_' + stamp(); }
+function sheetSubtitle(){ var d = new Date(); return (CLIENTE||'Tenant')+' · Licencias Microsoft 365 · consulta del '+fmtDate(d.toISOString()); }
 function exportProducts(){
-  var rows = [['Producto','Código SKU','Compradas','Asignadas','Libres','Estado','Próxima renovación','Suscripciones (fecha · uds · estado)']];
-  visibleProducts().forEach(function(p){
-    rows.push([p.name,p.part,p.enabled,p.consumed,p.free,STATUS_ES[p.status]||p.status,
+  var list = visibleProducts();
+  var sheets = [{ name:'Productos', title:'JMREY · Licencias Microsoft 365 · Productos', subtitle:sheetSubtitle(),
+    headers:['Producto','Código SKU','Compradas','Asignadas','Libres','Estado','Próxima renovación','Suscripciones (fecha · uds · estado)'], numCols:[2,3,4], negCols:[5],
+    rows:list.map(function(p){ return [p.name,p.part,p.enabled,p.consumed,p.free,STATUS_ES[p.status]||p.status||'',
       p.subs.length?fmtDate(p.subs[0].nextLifecycleDateTime):'',
-      p.subs.map(function(s){ return fmtDate(s.nextLifecycleDateTime)+' · '+(s.totalLicenses||0)+' uds · '+(STATUS_ES[s.status]||s.status)+(s.isTrial?' · prueba':''); }).join(' | ')]);
+      p.subs.map(function(s){ return fmtDate(s.nextLifecycleDateTime)+' · '+(s.totalLicenses||0)+' uds · '+(STATUS_ES[s.status]||s.status)+(s.isTrial?' · prueba':''); }).join('\n')]; }) }];
+  var open = list.filter(function(p){ return state.openSkus[p.skuId]; }), urows = [];
+  open.forEach(function(p){
+    p.users.slice().sort(function(a,b){ return String(a.user.name).localeCompare(String(b.user.name),'es'); }).forEach(function(x){
+      urows.push([p.name, x.user.name, x.user.upn, x.user.enabled?'Activa':'Bloqueada', x.origin+(x.problem?' · '+x.problem:'')]);
+    });
   });
-  downloadCsv(baseName()+'_productos.csv', rows);
+  if(open.length) sheets.push({ name:'Usuarios asignados', title:'JMREY · Licencias Microsoft 365 · Usuarios asignados', subtitle:sheetSubtitle()+' · productos desplegados: '+open.length,
+    headers:['Producto','Usuario','Correo / UPN','Cuenta','Asignación'], numCols:[], negCols:[3,4], rows:urows });
+  downloadXlsx(baseName()+'_productos.xlsx', sheets);
 }
 function exportUsers(){
-  var rows = [['Usuario','Correo / UPN','Cuenta','Tipo','Departamento','Puesto','Licencias','Origen']];
-  visibleUsers().forEach(function(u){
-    rows.push([u.name,u.upn,u.enabled?'Activa':'Bloqueada',u.type||'',u.dept,u.title,
-      u.lic.map(function(l){ return l.name; }).join(' | '), u.lic.map(function(l){ return l.origin; }).join(' | ')]);
-  });
-  downloadCsv(baseName()+'_usuarios.csv', rows);
+  downloadXlsx(baseName()+'_usuarios.xlsx', [{ name:'Usuarios', title:'JMREY · Licencias Microsoft 365 · Usuarios', subtitle:sheetSubtitle(),
+    headers:['Usuario','Correo / UPN','Cuenta','Tipo','Departamento','Puesto','Licencias','Origen'], numCols:[], negCols:[2],
+    rows:visibleUsers().map(function(u){ return [u.name,u.upn,u.enabled?'Activa':'Bloqueada',u.type||'',u.dept||'',u.title||'',
+      u.lic.map(function(l){ return l.name; }).join('\n'), u.lic.map(function(l){ return l.origin; }).join('\n')]; }) }]);
 }
 
 /* ── Flujo principal ────────────────────────────────────────────────── */
