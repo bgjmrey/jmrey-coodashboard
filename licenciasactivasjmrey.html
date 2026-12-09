@@ -697,7 +697,7 @@ function init(){
   $('cfg-tenant').value = cfg.tenant || ''; $('cfg-client').value = cfg.clientId || '';
   $('cfg-redirect').value = REDIRECT_URI;
   if(CLIENTE){ $('hero-title').textContent = CLIENTE; $('hero-sub').textContent = (PARTNER?PARTNER+' · ':'')+'Licencias Microsoft 365 del cliente'; }
-  var FICHAS = { 'JMREY|JMREY':'jmrey.html', 'JMREY|GRUPO SICORE':'gruposicore.html', 'JMREY|TRANSNUGON':'transnugon.html', 'JMREY|SOCCIODIGGITAL':'socciodiggital.html' };
+  var FICHAS = { 'JMREY|JMREY':'jmrey.html', 'JMREY|GRUPO SICORE':'gruposicore.html', 'JMREY|TRANSNUGON':'transnugon.html', 'JMREY|SOCIODIGGITAL':'sociodiggital.html' };
   var ficha = FICHAS[CLIENT_KEY];
   $('back-link').href = ficha || 'clientes.html';
   $('back-link').textContent = ficha ? '← Ficha de cliente' : '← Clientes';

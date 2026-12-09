@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JMREY · SOCIODIGGITAL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --navy-900:#0E1F3D;
+  --gold-700:#A47535;--gold-600:#B6884A;
+  --ivory-50:#FAF7F2;--ivory-100:#F3F0EA;--ivory-200:#ECE7DD;--ivory-300:#E2D9C6;
+  --ink-900:#14171C;--ink-500:#5A5A5A;--ink-400:#7A7669;--ink-200:#D9D2C2;
+  --bg:var(--ivory-100);--bg-card:#FFFFFF;--bg-dark:var(--navy-900);
+  --fg-1:var(--navy-900);--fg-2:var(--ink-900);--fg-3:var(--ink-500);--fg-4:var(--ink-400);
+  --fg-on-dark:#F4ECE0;--fg-on-dark-2:#B6884A;
+  --accent:var(--gold-600);--accent-strong:var(--gold-700);
+  --border:var(--ink-200);--border-soft:var(--ivory-300);
+  --ok:#2F6B4F;--bad:#9B2C2C;
+  --radius-md:6px;--radius-lg:10px;
+  --shadow-sm:0 2px 6px rgba(20,23,28,.05),0 1px 2px rgba(20,23,28,.04);
+  --font-serif:'Cormorant Garamond',Georgia,serif;
+  --font-sans:'Manrope',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:var(--font-sans);background:var(--bg);color:var(--fg-2);line-height:1.6;min-height:100vh;display:flex;flex-direction:column;}
+h1,h2,h3{font-family:var(--font-serif);font-weight:500;letter-spacing:-0.01em;color:var(--fg-1);}
+[hidden]{display:none!important;}
+
+.top-bar{background:var(--bg-dark);padding:20px 48px;display:flex;align-items:center;gap:16px;}
+.top-bar .brand{color:var(--fg-on-dark);font-family:var(--font-serif);font-size:22px;font-weight:500;margin-right:auto;}
+.top-bar .back{color:var(--fg-on-dark-2);font-size:13px;text-decoration:none;}
+.top-bar .back:hover{color:var(--fg-on-dark);}
+.hero{background:var(--bg-dark);padding:56px 48px 48px;border-bottom:2px solid var(--accent);}
+.hero .eyebrow{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:10px;}
+.hero h1{font-size:clamp(32px,4vw,52px);color:var(--fg-on-dark);margin-bottom:6px;line-height:1.1;}
+.hero .sub{font-size:15px;color:rgba(244,236,224,.7);}
+
+.main{width:100%;max-width:980px;margin:0 auto;padding:48px;flex:1;}
+.eyebrow-s{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:14px;}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);padding:28px;}
+.sec{margin-bottom:40px;}
+
+.data-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:22px 28px;}
+.data-grid .lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--fg-4);margin-bottom:2px;}
+.data-grid .val{font-size:16px;font-weight:500;color:var(--fg-1);word-break:break-word;}
+.data-grid .val.dim{color:var(--fg-4);font-weight:400;}
+.obs{margin-top:22px;padding-top:18px;border-top:1px solid var(--border-soft);font-size:14px;color:var(--fg-3);white-space:pre-wrap;}
+
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px;}
+.tool-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:28px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;}
+.tool-card .tc-icon{font-size:28px;margin-bottom:14px;}
+.tool-card .tc-title{font-family:var(--font-serif);font-size:22px;color:var(--fg-1);margin-bottom:6px;}
+.tool-card .tc-desc{font-size:13px;color:var(--fg-3);line-height:1.5;margin-bottom:16px;}
+.tool-card .tc-status{font-size:12px;color:var(--fg-4);margin-bottom:18px;}
+.tool-card .tc-status b{font-weight:600;}
+.tool-card .tc-status .ok{color:var(--ok);}
+.tool-card .btn-gold{margin-top:auto;align-self:flex-start;}
+.btn-gold{display:inline-block;background:var(--accent);color:#fff;font:600 13px var(--font-sans);padding:10px 20px;border-radius:var(--radius-md);border:none;cursor:pointer;text-decoration:none;transition:background 160ms;}
+.btn-gold:hover{background:var(--accent-strong);}
+.btn-outline{display:inline-block;border:1px solid var(--border);color:var(--fg-2);font:600 13px var(--font-sans);padding:9px 18px;border-radius:var(--radius-md);background:transparent;text-decoration:none;}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent-strong);}
+
+.pick select{font:15px var(--font-sans);padding:11px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--ivory-50);min-width:320px;max-width:100%;}
+.state{font-size:14px;color:var(--fg-3);}
+.state.err{color:var(--bad);}
+footer{background:var(--bg-dark);color:var(--fg-on-dark-2);padding:24px 48px;font-size:13px;}
+@media(max-width:640px){.top-bar,.hero,.main,footer{padding-left:20px;padding-right:20px;}.pick select{min-width:0;width:100%;}}
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <span class="brand">JMREY</span>
+  <a class="back" href="clientes.html">← Clientes</a>
+</div>
+
+<div class="hero">
+  <div class="eyebrow">Ficha de cliente</div>
+  <h1 id="h-name">SOCIODIGGITAL</h1>
+  <div class="sub" id="h-sub"></div>
+</div>
+
+<div class="main">
+
+  <div class="sec" id="sec-data" hidden>
+    <div class="eyebrow-s">Datos del cliente</div>
+    <div class="card">
+      <div class="data-grid" id="data-grid"></div>
+      <div class="obs" id="obs" hidden></div>
+      <div id="data-state" class="state" hidden></div>
+    </div>
+  </div>
+
+  <div class="sec" id="sec-tools" hidden>
+    <div class="eyebrow-s">Herramientas</div>
+    <div class="tools">
+      <div class="tool-card" id="tool-m365">
+        <div class="tc-icon">🔑</div>
+        <div class="tc-title">Licencias Microsoft 365</div>
+        <div class="tc-desc">Consulta el tenant del cliente en Microsoft Graph: productos activos, usuarios con cada licencia y fechas de renovación.</div>
+        <div class="tc-status" id="m365-status"></div>
+        <a class="btn-gold" id="btn-lic" href="#">Consultar licencias</a>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer>JMREY GROUP, S.L. · Departamento Business Central</footer>
+
+<script>
+const SB_URL = 'https://bpxeyugyadcgyewrpcde.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJweGV5dWd5YWRjZ3lld3JwY2RlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAxMjUwOTgsImV4cCI6MjA5NTcwMTA5OH0.0KtvmfGD3BgJLY9INw0fikxFLJ-7BWAGowC7m3eBMac';
+var CFG_STORE = 'jmrey_m365_cfg_v1';
+var qs = new URLSearchParams(location.search);
+var PARTNER = (qs.get('partner')||'JMREY').trim();
+var CLIENTE = (qs.get('cliente')||'SOCIODIGGITAL').trim();
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function url(page, p, c){ return page + '?partner=' + encodeURIComponent(p) + '&cliente=' + encodeURIComponent(c); }
+
+function m365Configured(){
+  try{
+    var all = JSON.parse(localStorage.getItem(CFG_STORE)||'{}');
+    var c = all[PARTNER.toUpperCase()+'|'+CLIENTE.toUpperCase()];
+    return !!(c && c.tenant && c.clientId);
+  }catch(e){ return false; }
+}
+
+function renderTools(){
+  $('sec-tools').hidden = false;
+  $('btn-lic').href = url('licenciasactivasjmrey.html', PARTNER, CLIENTE);
+  $('m365-status').innerHTML = m365Configured()
+    ? '<b class="ok">● Tenant configurado</b> en este navegador'
+    : '<b>○ Sin configurar</b> · se pedirán el tenant y la aplicación registrada en la siguiente pantalla';
+}
+
+/* Mismo formato que la lista de clientes: valor tal cual + % o € */
+function pct(v){ return v ? v + ' %' : null; }
+function eur(v){ return v ? v + ' €' : null; }
+
+function renderData(c){
+  var fields = [
+    ['Partner', c.partner], ['Cliente', c.cliente], ['Técnico director', c.tecnico],
+    ['€ / hora (técnico y director)', eur(c.precio)], ['% Margen', pct(c.margen)], ['% COO', pct(c.pct_coo)],
+    ['P. venta hora', eur(c.precio_venta)], ['% Ventas', pct(c.pct_ventas)], ['% Socio', pct(c.pct_socio)]
+  ];
+  $('data-grid').innerHTML = fields.map(function(f){
+    return '<div><div class="lbl">'+esc(f[0])+'</div><div class="val'+(f[1]?'':' dim')+'">'+(f[1]?esc(f[1]):'—')+'</div></div>';
+  }).join('');
+  if(c.obs){ $('obs').hidden = false; $('obs').textContent = c.obs; }
+  $('h-sub').textContent = [c.partner, c.tecnico].filter(Boolean).join(' · ');
+}
+
+function showDataState(msg, isErr){
+  var s = $('data-state'); s.hidden = false; s.className = 'state' + (isErr?' err':''); s.textContent = msg;
+}
+
+async function loadOne(sb){
+  $('h-name').textContent = CLIENTE;
+  $('h-sub').textContent = PARTNER;
+  document.title = 'JMREY · ' + CLIENTE;
+  $('sec-data').hidden = false;
+  renderTools();
+  var r = await sb.from('clientes').select('*').eq('partner', PARTNER.toUpperCase()).eq('cliente', CLIENTE.toUpperCase()).maybeSingle();
+  if(r.error){ renderData({partner:PARTNER, cliente:CLIENTE}); showDataState('No se pudieron leer los datos del cliente: '+r.error.message, true); return; }
+  if(!r.data){ renderData({partner:PARTNER, cliente:CLIENTE}); showDataState('Este cliente no está dado de alta en la tabla «clientes».', true); return; }
+  renderData(r.data);
+}
+
+document.addEventListener('DOMContentLoaded', function(){
+  if(typeof supabase === 'undefined'){
+    $('h-name').textContent = CLIENTE; $('h-sub').textContent = PARTNER;
+    $('sec-data').hidden = false; renderData({partner:PARTNER, cliente:CLIENTE});
+    showDataState('No se pudo cargar la conexión con la base de datos; se muestran solo los datos básicos.', true);
+    renderTools();
+    return;
+  }
+  var sb = supabase.createClient(SB_URL, SB_KEY);
+  loadOne(sb).catch(function(e){
+    $('sec-data').hidden = false; showDataState('Error inesperado: '+(e && e.message || e), true);
+  });
+});
+</script>
+</body>
+</html>
