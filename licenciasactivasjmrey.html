@@ -175,6 +175,7 @@ table.dt tr.detail td{background:var(--ivory-50);padding:6px 14px 16px 44px;}
 .sku-code{font:11.5px ui-monospace,Menlo,Consolas,monospace;color:var(--fg-4);}
 .chev{display:inline-block;width:14px;color:var(--fg-4);transition:transform 140ms;}
 tr.open .chev{transform:rotate(90deg);}
+.term-sel,#f-prod-term{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--border-soft);border-radius:6px;background:#fff;color:var(--fg-1);}
 .tag{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--ivory-200);color:var(--fg-3);margin-left:6px;vertical-align:middle;}
 .st{font-weight:600;}
 .st.ok{color:var(--ok);} .st.warn{color:var(--warn);} .st.bad{color:var(--bad);}
@@ -254,11 +255,13 @@ footer{background:var(--bg-dark);color:var(--fg-on-dark-2);padding:24px 48px;mar
         <div class="toolbar">
           <input type="search" id="f-prod" placeholder="Buscar producto o código…">
           <label class="chk"><input type="checkbox" id="f-prod-empty" checked> Ocultar productos sin unidades</label>
+          <label class="chk"><input type="checkbox" id="f-prod-paid"> Solo productos de pago</label>
+          <select id="f-prod-term" aria-label="Filtrar por periodo"><option value="">Todos los periodos</option><option value="M">Mensual</option><option value="A">Anual</option><option value="T">Trianual</option><option value="-">Sin indicar</option></select>
           <button class="btn-outline spacer" id="btn-csv-prod" type="button">Exportar CSV</button>
         </div>
         <div class="tbl-wrap"><table class="dt" id="tbl-prod">
           <thead><tr>
-            <th>Producto</th><th class="r">Compradas</th><th class="r">Asignadas</th><th class="r">Libres</th><th>Estado</th><th>Renovación</th>
+            <th>Producto</th><th class="r">Compradas</th><th class="r">Asignadas</th><th class="r">Libres</th><th>Periodo</th><th>Estado</th><th>Renovación</th>
           </tr></thead><tbody></tbody>
         </table></div>
         <p class="foot-note" id="note-prod"></p>
@@ -542,11 +545,30 @@ function userDetailTable(p){
   return '<table class="sub"><thead><tr><th>Usuario</th><th>Correo</th><th>Cuenta</th><th>Asignación</th></tr></thead><tbody>'+rows+'</tbody></table>';
 }
 
+/* Periodo de facturación (Mensual / Anual / Trianual): Microsoft Graph no lo expone,
+   así que se indica a mano por producto y se guarda en este navegador, por cliente. */
+var TERM_STORE = 'jmrey_m365_term_v1';
+var TERM_ES = { M:'Mensual', A:'Anual', T:'Trianual' };
+function loadTerms(){
+  try{ var all = JSON.parse(localStorage.getItem(TERM_STORE)||'{}'); return all[CLIENT_KEY] || {}; }catch(e){ return {}; }
+}
+function saveTerm(skuId, v){
+  try{
+    var all = JSON.parse(localStorage.getItem(TERM_STORE)||'{}'), t = all[CLIENT_KEY] || {};
+    if(v) t[skuId] = v; else delete t[skuId];
+    all[CLIENT_KEY] = t; localStorage.setItem(TERM_STORE, JSON.stringify(all));
+  }catch(e){}
+}
+function termOf(p){ return (state.terms||{})[p.skuId] || ''; }
+
 function visibleProducts(){
   var m = state.model, q = $('f-prod').value.trim().toLowerCase(), hide = $('f-prod-empty').checked;
   return m.products.filter(function(p){
     if(hide && (p.enabled+p.warning+p.suspended+p.lockedOut)===0 && p.consumed===0) return false;
     if(q && (p.name+' '+p.part).toLowerCase().indexOf(q)<0) return false;
+    if($('f-prod-paid').checked && !p.paid) return false;
+    var ft = $('f-prod-term').value, t = termOf(p);
+    if(ft==='-' ? !!t : (ft && t!==ft)) return false;
     return true;
   }).sort(function(a,b){ return (b.paid-a.paid) || (b.consumed-a.consumed) || String(a.name).localeCompare(String(b.name),'es'); });
 }
@@ -559,15 +581,15 @@ function renderProducts(){
     var warn = (p.warning||p.suspended||p.lockedOut) ? '<div class="ren-sub">'+[p.warning?fmtInt(p.warning)+' en aviso':'',p.suspended?fmtInt(p.suspended)+' suspendidas':'',p.lockedOut?fmtInt(p.lockedOut)+' bloqueadas':''].filter(Boolean).join(' · ')+'</div>' : '';
     var row = '<tr class="row'+(open?' open':'')+'" data-sku="'+esc(p.skuId)+'"><td><span class="chev">▸</span><span class="sku-name">'+esc(p.name)+'</span>'+tags+'<div class="sku-code" style="margin-left:14px">'+esc(p.part)+'</div></td>'+
       '<td class="r">'+fmtInt(p.enabled)+warn+'</td><td class="r">'+fmtInt(p.consumed)+'</td><td class="r'+(p.free<0?' neg':'')+'">'+fmtInt(p.free)+'</td>'+
-      '<td><span class="st '+(STATUS_CLS[p.status]||'')+'">'+esc(STATUS_ES[p.status]||p.status||'—')+'</span></td><td>'+renewalCell(p)+'</td></tr>';
-    if(open) row += '<tr class="detail" data-sku-detail="'+esc(p.skuId)+'"><td colspan="6">'+userDetailTable(p)+'</td></tr>';
+      '<td class="term-cell"><select class="term-sel" data-sku-term="'+esc(p.skuId)+'" aria-label="Periodo de '+esc(p.name)+'"><option value="">—</option>'+['M','A','T'].map(function(k){ return '<option value="'+k+'"'+(termOf(p)===k?' selected':'')+'>'+TERM_ES[k]+'</option>'; }).join('')+'</select></td><td><span class="st '+(STATUS_CLS[p.status]||'')+'">'+esc(STATUS_ES[p.status]||p.status||'—')+'</span></td><td>'+renewalCell(p)+'</td></tr>';
+    if(open) row += '<tr class="detail" data-sku-detail="'+esc(p.skuId)+'"><td colspan="7">'+userDetailTable(p)+'</td></tr>';
     return row;
   }).join('');
-  $('tbl-prod').querySelector('tbody').innerHTML = html || '<tr><td colspan="6" class="dim" style="padding:22px">Sin resultados.</td></tr>';
+  $('tbl-prod').querySelector('tbody').innerHTML = html || '<tr><td colspan="7" class="dim" style="padding:22px">Sin resultados.</td></tr>';
   $('note-prod').textContent = (m.subsOk
     ? 'Renovación = fecha en la que la suscripción cambia de estado si no se renueva (nextLifecycleDateTime de Microsoft Graph). No indica si la renovación automática está activada: eso solo se ve en el Centro de administración de Microsoft 365.'
     : 'No se pudieron leer las suscripciones, por eso no hay fechas de renovación (ver aviso superior).') +
-    ' Las cifras de «Productos de pago» y de los indicadores excluyen productos gratuitos y de prueba.';
+    ' Las cifras de «Productos de pago» y de los indicadores excluyen productos gratuitos y de prueba. El periodo (Mensual / Anual / Trianual) no lo da Microsoft Graph: se elige a mano en cada producto y queda guardado en este navegador.';
 }
 
 function visibleUsers(){
@@ -611,9 +633,9 @@ function downloadCsv(name, rows){
 function stamp(){ var d = new Date(); return d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2); }
 function baseName(){ return 'licencias_m365_' + ((CLIENTE||'tenant').replace(/[^A-Za-z0-9]+/g,'_')) + '_' + stamp(); }
 function exportProducts(){
-  var rows = [['Producto','Código SKU','Compradas','Asignadas','Libres','Estado','Próxima renovación','Suscripciones (fecha · uds · estado)']];
+  var rows = [['Producto','Código SKU','Compradas','Asignadas','Libres','Periodo','Estado','Próxima renovación','Suscripciones (fecha · uds · estado)']];
   visibleProducts().forEach(function(p){
-    rows.push([p.name,p.part,p.enabled,p.consumed,p.free,STATUS_ES[p.status]||p.status,
+    rows.push([p.name,p.part,p.enabled,p.consumed,p.free,TERM_ES[termOf(p)]||'',STATUS_ES[p.status]||p.status,
       p.subs.length?fmtDate(p.subs[0].nextLifecycleDateTime):'',
       p.subs.map(function(s){ return fmtDate(s.nextLifecycleDateTime)+' · '+(s.totalLicenses||0)+' uds · '+(STATUS_ES[s.status]||s.status)+(s.isTrial?' · prueba':''); }).join(' | ')]);
   });
@@ -718,11 +740,21 @@ function init(){
   $('tab-users').addEventListener('click', function(){ setTab('users'); });
   $('f-prod').addEventListener('input', renderProducts);
   $('f-prod-empty').addEventListener('change', renderProducts);
+  $('f-prod-paid').addEventListener('change', renderProducts);
+  $('f-prod-term').addEventListener('change', renderProducts);
+  state.terms = loadTerms();
   $('f-user').addEventListener('input', renderUsers);
   $('f-user-nolic').addEventListener('change', renderUsers);
   $('btn-csv-prod').addEventListener('click', exportProducts);
   $('btn-csv-users').addEventListener('click', exportUsers);
+  $('tbl-prod').querySelector('tbody').addEventListener('change', function(ev){
+    var sel = ev.target.closest('.term-sel'); if(!sel) return;
+    state.terms[sel.getAttribute('data-sku-term')] = sel.value;
+    saveTerm(sel.getAttribute('data-sku-term'), sel.value);
+    renderProducts();
+  });
   $('tbl-prod').querySelector('tbody').addEventListener('click', function(ev){
+    if(ev.target.closest('.term-sel')) return;
     var tr = ev.target.closest('tr.row'); if(!tr) return;
     var id = tr.getAttribute('data-sku');
     if(state.openSkus[id]) delete state.openSkus[id]; else state.openSkus[id] = true;
