@@ -327,6 +327,11 @@ table.rt .hdr-row th{background:var(--bg-dark);padding:7px var(--sp-3);font-size
   position:relative;user-select:none;overflow:hidden;}
 table.rt .hdr-row th.r{text-align:right;}
 table.rt .hdr-row th.ac-col{text-align:center;width:72px;}
+#lic-renew-alert{margin:0 0 var(--sp-3);}
+#lic-renew-alert .ra-box{background:#FBEDEA;border:1px solid #D9A7A0;border-left:4px solid #B3261E;border-radius:6px;padding:10px 14px;color:#B3261E;font-size:13px;line-height:1.5;}
+#lic-renew-alert .ra-box b.ra-t{display:block;margin-bottom:4px;letter-spacing:.02em;}
+#lic-renew-alert ul{margin:0;padding-left:18px;}
+#lic-renew-alert li{margin:2px 0;}
 table.rt .filter-row th,table.rt .filter-row td{background:var(--navy-800);padding:4px 6px;}
 .filter-row input,.filter-row select{
   font-family:var(--ff-sans);font-size:var(--fz-xs);color:var(--fg-1);
@@ -546,6 +551,7 @@ table.rt .filter-row th,table.rt .filter-row td{background:var(--navy-800);paddi
       <button class="btn btn-p" onclick="openLicModal(null)">&#xff0b; Nueva licencia</button>
     </div>
   </div>
+  <div id="lic-renew-alert" style="display:none"></div>
   <div class="rtw"><table class="dt rt" id="tbl-lic">
     <thead>
       <tr class="hdr-row">
@@ -1551,7 +1557,49 @@ function buildPrecFilterRow(){
   });
 }
 
+// ── AVISO DE RENOVACIONES (compromiso Anual / Trianual) ───────
+// Renovación = fecha_inicio + 1 año (Anual) o + 3 años (Trianual); si ya pasó, se avanza al siguiente ciclo.
+// Se avisa cuando faltan 2 meses o menos. No se avisa si la licencia tiene fecha_fin anterior a esa renovación.
+function _isoD(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function _addYearsISO(iso, n){
+  const y=parseInt(iso.slice(0,4))+n, m=parseInt(iso.slice(5,7)), d=parseInt(iso.slice(8,10));
+  const last=new Date(y,m,0).getDate();           // 29/02 → 28/02 en años no bisiestos
+  return y+'-'+String(m).padStart(2,'0')+'-'+String(Math.min(d,last)).padStart(2,'0');
+}
+function proximasRenovaciones(hoyD){
+  const hoy=_isoD(hoyD||new Date());
+  const lim=new Date(hoyD||new Date()); lim.setMonth(lim.getMonth()+2);
+  const limite=_isoD(lim);
+  const out=[];
+  (DB.licencias||[]).forEach(r=>{
+    const paso = r.compromiso==='Anual'?1 : r.compromiso==='Trianual'?3 : 0;
+    const fi=(r.fecha_inicio||'').substring(0,10);
+    if(!paso||!/^\d{4}-\d{2}-\d{2}$/.test(fi)) return;
+    let ren=fi, k=0;
+    do { k++; ren=_addYearsISO(fi, paso*k); } while(ren<hoy && k<100);
+    if(ren<hoy || ren>limite) return;
+    const ff=(r.fecha_fin||'').substring(0,10);
+    if(ff && r.anio_mes_fin!==999999 && ff<ren) return;      // termina antes de renovarse
+    const cant=parseFloat(r.cantidad)||0;
+    const pvpMes=parseFloat(r.pvp_mes_compl)||lookupPrecio(r.concepto,r.linea_producto,r.compromiso,r.pago,r.cliente,r.fecha_inicio)?.pvp_mes||0;
+    out.push({ concepto:r.concepto, cliente:r.cliente, cantidad:cant, importe:pvpMes*cant*12*paso, renovacion:ren });
+  });
+  return out.sort((a,b)=>a.renovacion.localeCompare(b.renovacion)||String(a.cliente).localeCompare(String(b.cliente),'es'));
+}
+function renderRenewAlerts(){
+  const box=document.getElementById('lic-renew-alert'); if(!box) return;
+  const list=proximasRenovaciones();
+  if(!list.length){ box.style.display='none'; box.innerHTML=''; return; }
+  const f=iso=>iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4);
+  const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  box.innerHTML='<div class="ra-box"><b class="ra-t">&#9888; Renovaciones próximas</b><ul>'+list.map(x=>
+    '<li>La licencia <b>'+esc(x.concepto)+'</b> del cliente <b>'+esc(x.cliente)+'</b> por una cantidad de <b>'+fmtN(x.cantidad,0)+
+    '</b> y un importe de <b>'+fmtN(x.importe,2)+' &euro;</b> se renovará el próximo <b>'+f(x.renovacion)+'</b>, recuerda tramitar su facturación.</li>').join('')+'</ul></div>';
+  box.style.display='block';
+}
+
 function renderLic(){
+  renderRenewAlerts();
   // Ensure _licKPIYear/_licKPIMonth are set from selectors
   if(!window._licKPIYear){
     const ys=document.getElementById('lic-kpi-year');
