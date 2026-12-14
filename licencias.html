@@ -430,6 +430,7 @@ table.rt .filter-row th,table.rt .filter-row td{background:var(--navy-800);paddi
   <button class="nav-tab" data-sec="agentes" onclick="navTo('agentes',this)">&#128101; % Agente</button>
   <button class="nav-tab" data-sec="grafico" onclick="navTo('grafico',this)">📈 Gráfico</button>
 </nav>
+<div style="margin:var(--sp-4) 0 calc(-1*var(--sp-4));padding:0 16px"><div id="lic-renew-alert" style="display:none"></div></div>
 
 <!-- ══════════════════════════════════════════════════════════ -->
 <!-- PESTAÑA: KPIs                                              -->
@@ -551,7 +552,6 @@ table.rt .filter-row th,table.rt .filter-row td{background:var(--navy-800);paddi
       <button class="btn btn-p" onclick="openLicModal(null)">&#xff0b; Nueva licencia</button>
     </div>
   </div>
-  <div id="lic-renew-alert" style="display:none"></div>
   <div class="rtw"><table class="dt rt" id="tbl-lic">
     <thead>
       <tr class="hdr-row">
@@ -1243,6 +1243,7 @@ function navTo(sec, btn){
   document.querySelectorAll('.sec').forEach(s=>s.classList.remove('active'));
   (btn||document.querySelector('.nav-tab[data-sec="'+sec+'"]')).classList.add('active');
   document.getElementById('sec-'+sec).classList.add('active');
+  renderRenewAlerts();
   if(sec==='licencias') renderLic();
   if(sec==='grafico'){ initGrafSelectors(); renderGrafico(); }
 }
@@ -2077,6 +2078,7 @@ function renderLicKPI(){
   const year=parseInt(document.getElementById('lic-kpi-year').value);
   const month=parseInt(document.getElementById('lic-kpi-month').value);
   window._licKPIYear=year; window._licKPIMonth=month;
+  renderRenewAlerts();
   updateBadgePeriodo(year, month);
   if(document.getElementById('sec-licencias').classList.contains('active')) renderLic();
   const MESES_ES=['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
