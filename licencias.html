@@ -1566,6 +1566,16 @@ function _addYearsISO(iso, n){
   const last=new Date(y,m,0).getDate();           // 29/02 → 28/02 en años no bisiestos
   return y+'-'+String(m).padStart(2,'0')+'-'+String(Math.min(d,last)).padStart(2,'0');
 }
+// Fecha de referencia = período seleccionado (selectores Año/Mes): si contiene hoy, hoy; si no, su primer día (27 del mes anterior).
+function fechaReferenciaAviso(){
+  const now=new Date();
+  const ys=document.getElementById('lic-kpi-year'), ms=document.getElementById('lic-kpi-month');
+  const y=window._licKPIYear||(ys&&parseInt(ys.value))||now.getFullYear();
+  const m=window._licKPIMonth||(ms&&parseInt(ms.value))||(now.getMonth()+1);
+  const ini=new Date(y,m-2,27), fin=new Date(y,m-1,26,23,59,59);
+  const hoy0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  return (hoy0>=new Date(ini.getFullYear(),ini.getMonth(),ini.getDate()) && now<=fin) ? hoy0 : new Date(ini.getFullYear(),ini.getMonth(),ini.getDate());
+}
 function proximasRenovaciones(hoyD){
   const hoy=_isoD(hoyD||new Date());
   const lim=new Date(hoyD||new Date()); lim.setMonth(lim.getMonth()+2);
@@ -1588,7 +1598,7 @@ function proximasRenovaciones(hoyD){
 }
 function renderRenewAlerts(){
   const box=document.getElementById('lic-renew-alert'); if(!box) return;
-  const list=proximasRenovaciones();
+  const list=proximasRenovaciones(fechaReferenciaAviso());
   if(!list.length){ box.style.display='none'; box.innerHTML=''; return; }
   const f=iso=>iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4);
   const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
