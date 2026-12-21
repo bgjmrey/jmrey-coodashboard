@@ -2517,6 +2517,7 @@ function hl(url, label, title) {
   return `<a class="hl" href="${url}" target="_blank" rel="noopener" title="${title||label}">${label}</a>`;
 }
 function fmt(v,dec=2){if(v==null||isNaN(v))return'—';return Number(v).toLocaleString('es-ES',{minimumFractionDigits:dec,maximumFractionDigits:dec,useGrouping:true});}
+function fmtN(v,dec=2){if(v==null||v===''||isNaN(v))return'—';return Number(v).toLocaleString('es-ES',{minimumFractionDigits:0,maximumFractionDigits:dec,useGrouping:true});}
 function fmtE(v){if(!v&&v!==0)return'—';return Number(v).toLocaleString('es-ES',{minimumFractionDigits:0,maximumFractionDigits:0,useGrouping:true})+' €';}
 function fmtD(d){if(!d)return'—';try{return new Date(d).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'});}catch{return d;}}
 function shortMail(e){if(!e)return'—';return e.split('@')[0].split('.').map(s=>s.charAt(0).toUpperCase()+s.slice(1)).join(' ');}
