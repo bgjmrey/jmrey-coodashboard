@@ -419,14 +419,20 @@ function parseConsumos(wb){
       const horas = parseFloat(row[cH]) || 0;
 
       const fecha = row[cF];
-      let fechaStr = '';
+      let fechaStr = '', fechaTs = null;
       if(fecha instanceof Date){
         fechaStr = String(fecha.getDate()).padStart(2,'0')+'/'+String(fecha.getMonth()+1).padStart(2,'0')+'/'+String(fecha.getFullYear()).slice(2);
-      } else if(fecha){ fechaStr = String(fecha); }
+        fechaTs = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()).getTime();
+      } else if(fecha){
+        fechaStr = String(fecha);
+        const m = fechaStr.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+        if(m){ const y = m[3].length===2 ? 2000+parseInt(m[3]) : parseInt(m[3]); fechaTs = new Date(y, parseInt(m[2])-1, parseInt(m[1])).getTime(); }
+      }
 
       if(!consumosPorTarea[idTarea]) consumosPorTarea[idTarea] = [];
       consumosPorTarea[idTarea].push({
         fecha: fechaStr,
+        ts: fechaTs,
         cliente: String(row[cCl]||'').trim(),
         tarea: String(row[cDT]||'').trim(),
         trabajo: String(row[cDW]||'').trim(),
@@ -513,9 +519,13 @@ function buildHTML(bolsas, consumos, fileName){
   const fechaInforme = `${dd}/${mm}/${yyyy}`;
   const mesesES = ['Ene.','Feb.','Mar.','Abr.','May.','Jun.','Jul.','Ago.','Sep.','Oct.','Nov.','Dic.'];
   const mesActual = mesesES[now.getMonth()];
-  const inicio = 'Sep. 2025';
+  // Periodo analizado: desde la primera fecha de consumo hasta el mes actual
+  let primeraTs = null;
+  Object.values(consumos).forEach(arr => arr.forEach(c => { if(c.ts!=null && (primeraTs===null || c.ts<primeraTs)) primeraTs = c.ts; }));
+  const dIni = primeraTs!==null ? new Date(primeraTs) : now;
+  const inicio = `${mesesES[dIni.getMonth()]} ${dIni.getFullYear()}`;
   const fin = `${mesActual} ${yyyy}`;
-  const nMeses = (yyyy - 2025)*12 + now.getMonth() - 8;
+  const nMeses = (yyyy - dIni.getFullYear())*12 + now.getMonth() - dIni.getMonth();
 
   let totalHoras = 0, totalConsumosH = 0, totalProyectosH = 0;
   bolsas.forEach(b=>{
