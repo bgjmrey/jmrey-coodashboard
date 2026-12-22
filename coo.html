@@ -1772,7 +1772,7 @@ function renderSvc(){
   });
   document.getElementById('svc-cnt').textContent=`(${rows.length} de ${DB.servicios.length})`;
   const tb=document.getElementById('tbody-svc');
-  if(!rows.length){tb.innerHTML=`<tr><td colspan="18" class="ec">Sin resultados.</td></tr>`;requestAnimationFrame(()=>initResize('tbl-svc'));return;}
+  if(!rows.length){tb.innerHTML=`<tr><td colspan="24" class="ec">Sin resultados.</td></tr>`;requestAnimationFrame(()=>initResize('tbl-svc'));return;}
   tb.innerHTML=rows.map(r=>{
     const ri=DB.servicios.indexOf(r);
     return `<tr draggable="true" onclick="toggleRowSel(event,this)" ondblclick="editSvcFn(${ri})">
@@ -1788,8 +1788,14 @@ function renderSvc(){
       <td class="r">${fmt(r.h_jmrey,2)}</td>
       <td class="r">${fmt(r.h_prod,2)}</td>
       <td class="r">${fmt(r.h_gest,2)}</td>
+      <td class="r">${fmt(r.h_coo,2)}</td>
       <td class="r">${fmt(r.h_tec,2)}</td>
       <td class="r">${fmt(r.imp_tec,2)}</td>
+      <td class="r">${fmt(r.imp_dir,2)}</td>
+      <td class="r">${fmt(r.imp_venta,2)}</td>
+      <td class="r">${fmt(r.imp_dir_ventas,2)}</td>
+      <td class="r">${fmt(r.imp_socio,2)}</td>
+      <td class="r">${fmt(r.imp_total_dir,2)}</td>
       <td style="font-size:var(--fz-xs)"><div class="hl-row">${fmtD(r.fecha_acept)}${hl(r.hl_acept,'✉️','Email aceptación')}</div></td>
       <td style="font-size:var(--fz-xs)"><div class="hl-row">${r.fecha_fprev||'—'}${hl(r.hl_fprev,'📎','Entrega prevista')}</div></td>
       <td style="font-size:var(--fz-xs)"><div class="hl-row">${fmtD(r.fecha_entrega)}${hl(r.hl_entrega,'✉️','Email entrega')}</div></td>
@@ -2850,8 +2856,8 @@ function exportTableXLS(tableId, filename){
   function colType(dc){
     if(dc==='id') return 'int';
     if(dc==='id_val') return 'idval';
-    if(['h_partner','h_jmrey','h_prod','h_gest','h_tec'].includes(dc)) return 'dec2';
-    if(['imp_tec','imp_dir'].includes(dc)) return 'currency';
+    if(['h_partner','h_jmrey','h_prod','h_gest','h_coo','h_tec'].includes(dc)) return 'dec2';
+    if(['imp_tec','imp_dir','imp_venta','imp_dir_ventas','imp_socio','imp_total_dir'].includes(dc)) return 'currency';
     if(['fecha_acept','fecha_fprev','fecha_entrega','f_real'].includes(dc)) return 'date';
     return 'text';
   }
@@ -2874,7 +2880,7 @@ function exportTableXLS(tableId, filename){
       return `<td class="${style}">${esc(m?m[0]:raw)}</td>`;
     }
     if(type==='dec2'||type==='currency'){
-      const n=parseFloat(raw.replace(',','.').replace(/[^\d.-]/g,''));
+      const n=parseFloat(raw.replace(/\./g,'').replace(',','.').replace(/[^\d.-]/g,''));
       if(!isNaN(n)) return `<td class="${style}" x:num="${n}">${n.toFixed(2).replace('.',',')}</td>`;
     }
     if(type==='date'){
