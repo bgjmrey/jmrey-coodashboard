@@ -696,7 +696,7 @@ table.rt .filter-row th,table.rt .filter-row td{background:var(--navy-800);paddi
       <div class="fg"><span class="fl">Mrg Agente</span><input class="finp calc" id="l-mrg-agente" readonly style="width:100%"></div>
       <div class="fg"><span class="fl">Imp. Mrg Agente</span><input class="finp calc" id="l-imp-mrg-agente" readonly style="width:100%"></div>
     </div>
-    <div class="mod-ft"><button class="btn btn-p" onclick="saveLic()">Guardar</button></div>
+    <div class="mod-ft"><button class="btn btn-s" id="l-del" onclick="delLicDesdeFicha()" style="display:none;margin-right:auto;color:#B3261E;border-color:#D9A7A0">&#128465; Eliminar</button><button class="btn btn-p" onclick="saveLic()">Guardar</button></div>
   </div>
 </div>
 
@@ -1435,8 +1435,11 @@ function calcRow(r, refYear, refMonth){
   // Calcular días según el mes de referencia (no hoy)
   const diasMesCompl = new Date(ry, rm, 0).getDate();
   const dias = calcDiasKPI(r, ry, rm);
-  const pvp  = dias < diasMesCompl ? pvpMes*dias/diasMesCompl : pvpMes;
-  const coste= dias < diasMesCompl ? costeMes*dias/diasMesCompl : costeMes;
+  // Período completo (27→26) = mes completo; solo se prorratea si la licencia no cubre todo el período (misma regla que los KPIs)
+  const _rg = licMesRange(ry, rm);
+  const diasPeriodo = Math.round((new Date(_rg.fin.getFullYear(),_rg.fin.getMonth(),_rg.fin.getDate()) - new Date(_rg.ini.getFullYear(),_rg.ini.getMonth(),_rg.ini.getDate())) / 86400000) + 1;
+  const pvp  = dias < diasPeriodo ? pvpMes*dias/diasMesCompl : pvpMes;
+  const coste= dias < diasPeriodo ? costeMes*dias/diasMesCompl : costeMes;
   const importe=pvp*cant, impCoste=coste*cant;
   const mrg=pvp-coste, impMrgTotal=importe-impCoste;
   const pctMrg=pvp>0?mrg/pvp:0;
@@ -1815,6 +1818,7 @@ function openLicModal(i){
   g('l-fec-ini').onchange=updateDias;
   g('l-fec-fin').onchange=updateDias;
   _recalcMargenes();
+  document.getElementById('l-del').style.display = (i===null||i===undefined) ? 'none' : '';
   document.getElementById('mod-lic').style.display='flex';
 }
 
@@ -1961,10 +1965,16 @@ async function saveAgt(){
 
 // ── ELIMINAR ─────────────────────────────────────────────────
 async function delLic(i){
-  if(!confirm('¿Eliminar esta licencia?')) return;
+  if(!confirm('¿Eliminar esta licencia?')) return false;
   const r=DB.licencias[i]; const sb=getSB();
   if(sb&&r.id) await sb.from('licencias').delete().eq('id',r.id);
   DB.licencias.splice(i,1); renderLic(); toast('Licencia eliminada');
+  return true;
+}
+async function delLicDesdeFicha(){
+  if(editLic===null||editLic===undefined) return;
+  const ok=await delLic(editLic);
+  if(ok){ closeMod('lic'); editLic=null; if(typeof renderLicKPI==='function') renderLicKPI(); }
 }
 async function delPrec(i){
   if(!confirm('¿Eliminar este precio?')) return;
@@ -2000,7 +2010,7 @@ function exportLicXLS(){
   function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   function cellXml(raw,type,sid){
     if(type==='int'){const n=parseInt(raw.replace(/[^\d-]/g,''));if(!isNaN(n))return '<td class="s'+sid+'" x:num="'+n+'">'+n+'</td>';}
-    if(type==='currency'){const n=parseFloat(raw.replace(',','.').replace(/[^\d.-]/g,''));if(!isNaN(n))return '<td class="s'+sid+'" x:num="'+n+'">'+n.toFixed(2).replace('.',',')+'</td>';}
+    if(type==='currency'){const n=parseFloat(raw.replace(/\./g,'').replace(',','.').replace(/[^\d.-]/g,''));if(!isNaN(n))return '<td class="s'+sid+'" x:num="'+n+'">'+n.toFixed(2).replace('.',',')+'</td>';}
     if(type==='date'){const m=raw.match(/(\d{4})-(\d{2})-(\d{2})/);if(m)return '<td class="s'+sid+'">'+m[3]+'/'+m[2]+'/'+m[1]+'</td>';}
     return '<td class="s'+sid+'">'+esc(raw)+'</td>';
   }
